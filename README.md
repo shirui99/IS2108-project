@@ -7,75 +7,100 @@ FruitBasket connects grocery shopping, household pantry tracking and personalise
 **Built with:** Python · Django · SQLite · scikit-learn · pandas · Pillow
 
 ![FruitBasket homepage](docs/screenshots/readme/homepage.png)
-*FruitBasket storefront homepage showing the brand introduction, featured groceries, and full six-step workflow overview.*
+
+*The FruitBasket homepage introduces the shopping experience and connected household workflow.*
 
 ## From shopping basket to household pantry
 
-A customer orders groceries, staff prepare and dispatch the allocated packs, and confirmed delivery makes eligible items available in the customer’s pantry. Customers can record usage, rate purchases and see reminders based on supplied product dates.
+A customer orders groceries, staff prepare and dispatch the allocated packs, and confirmed delivery makes eligible personal and subscription purchases available in the customer’s pantry.
 
-As personal purchase history develops, FruitBasket estimates when products may be needed again and surfaces eligible suggestions on the Restock Shelf. Customers can reorder directly or use the suggested interval when setting up a subscription.
+Customers can record usage, rate purchases and see reminders based on recorded product dates. As personal purchase history develops, FruitBasket estimates when products may be purchased again and surfaces eligible suggestions on the **Restock Shelf**.
 
-The surrounding features support the same connected journey:
-- **Shopping:** Product browsing, category filtering, saved lists, uncommitted session carts and recorded checkout prices.
-- **Group purchases:** Members pool quantities towards configured group-price thresholds to unlock bulk savings.
-- **Subscriptions:** Customers confirm delivery quantities, a replenishment interval and a spending ceiling.
-- **After delivery:** Pantry tracking, perishable date countdowns, verified-purchase reviews and order-linked support.
+Five features connect this journey:
+
+1. **Individual shopping:** Browse and filter products, save items for later, manage a session-based cart and check out with recorded purchase prices.
+2. **Group purchases:** Pool quantities with other members to reach configured group-price thresholds.
+3. **Flexible subscriptions:** Confirm product quantities, a delivery interval and a spending ceiling.
+4. **Pantry tracking:** Track supplied dates, record items as used or discarded, and review delivered purchases.
+5. **Personalised restocking:** See eligible products predicted to be due within three days, including overdue suggestions.
+
+Order tracking and order-linked support help customers follow up on their purchases.
 
 ![FruitBasket product catalogue](docs/screenshots/readme/catalogue.png)
-*Server-rendered product catalogue with category filtering, real-time stock validation, pack sizes and direct cart actions.*
 
-## Technical highlights
+*The catalogue brings together product photos, pack sizes, prices, ratings and shopping controls.*
 
-### Stock handling across competing actions
-Inventory is tracked as individual packs linked to receipt batches. Checkout allocates sellable packs, while staff corrections and write-offs protect packs already allocated to orders.
+## Engineering behind the experience
 
-Transactions and conditional database updates coordinate these operations. If an allocation or release fails, changes roll back together. Idempotency checks prevent duplicate stock deductions across concurrent checkouts and adjustments.
+### Stock integrity across competing actions
 
-### An enforced order lifecycle
-Orders advance through `placed` &rarr; `preparing` &rarr; `dispatched` &rarr; `delivered`. Fulfilment uses the packs reserved at checkout, avoiding duplicate deductions during preparation.
+**Checkout and staff inventory changes coordinate so the same pack cannot be allocated twice.**
 
-Placed-order cancellation coordinates stock release, a simulated refund and retained allocation snapshots in one transaction. Recorded purchase prices and batch details remain inspectable after packs return to stock. Personal and subscription purchases enter the pantry after delivery; pooled group purchases are excluded.
+Inventory is tracked as individual packs, with receipt batches providing traceability for newly received stock. Checkout claims sellable packs; corrections and write-offs protect packs already allocated to orders.
 
-### Subscriptions that can recover from failure
-Due subscriptions reuse the core checkout service and apply stock, active product and spending-ceiling checks. A failed eligible cycle displays a specific hold reason and retains its due date.
+Transactions roll back incomplete operations. Conditional pack claims protect against competing allocations, while request deduplication prevents repeated inventory adjustments.
 
-After inventory replenishment or correction, staff can retry that same cycle. A unique subscription-and-scheduled-date identity, transactional processing and conditional updates prevent duplicate orders. Staff views and management commands share the same processing service.
+### Traceable fulfilment and cancellation
 
-### Group purchasing with pooled pricing
-Group members contribute product quantities to a shared purchase. The combined quantity determines whether a configured group-price threshold applies, and checkout records the resulting purchase prices for each participant.
+**Orders follow enforced transitions, and cancellation preserves the evidence behind a purchase.**
 
-Membership, individual contributions and the resulting order remain linked for inspection. Group pricing applies strictly to the group-purchase workflow; ordinary checkout uses regular pricing.
+The lifecycle is `placed` → `preparing` → `dispatched` → `delivered`. Preparation uses packs reserved at checkout, avoiding another stock deduction.
 
-### Operational changes with an audit trail
-The custom staff panel (`/adminpanel/`) handles catalogue items, batches, stock advice, fulfilment, customer support, prediction inspection and review moderation without exposing Django's default admin.
+Placed-order cancellation coordinates stock release, a simulated refund and retained allocation snapshots in one transaction. Recorded prices and batch details remain inspectable after packs return to stock. Eligible personal and subscription packs enter the pantry after delivery; pooled group purchases are excluded.
 
-Stock adjustments record reasons, affected quantities, staff identity and timestamps. Cancellation snapshots preserve purchase evidence, while moderation retains the customer’s original wording and rating alongside visibility-change history. Protected actions enforce active staff permissions and CSRF-protected POST requests.
+### Subscriptions that recover from failure
 
-### Personalised restocking with machine learning
-FruitBasket uses a saved histogram-based gradient boosting regression pipeline (`HistGradientBoostingRegressor`) serialized with `joblib` to estimate days until the next personal purchase of a product.
+**A failed cycle can be corrected and retried without creating duplicate successful orders for that cycle.**
 
-Inputs comprise household size, product category, purchased quantity and previous purchase interval. Group and subscription orders are excluded from personal purchase history to avoid distorting routine consumption cycles.
+Due subscriptions reuse checkout’s stock, active-product and spending-ceiling checks. An eligible failed cycle displays its hold reason and retains its due date.
 
-The estimate supports Restock Shelf selection and subscription interval suggestions. Availability and subscription eligibility are checked separately. When history is insufficient or inference fails, labelled training-median estimates provide a deterministic fallback where possible.
+After correcting the issue, staff retry the same cycle. Unique subscription-and-scheduled-date identities, transactions and conditional updates protect processing. Staff screens and management commands share the same service.
 
-Staff can capture and inspect the calculation’s inputs, date anchor, result, fallback reason and declared model version. Saved captures preserve historical records rather than recomputing them.
+### Pooled pricing with retained contributions
 
-On the verified chronological synthetic test partition of 5,524 examples (recorded in model metadata with an evaluation cutoff date):
+**Group members combine quantities to qualify for configured group prices.**
+
+Checkout records purchase-price snapshots on the pooled order’s allocated packs. Membership, individual contribution quantities and the resulting order remain linked for inspection.
+
+Group pricing applies to the group-purchase workflow; ordinary checkout uses regular pricing.
+
+### Staff operations with an audit trail
+
+**Operational changes remain explainable after they happen.**
+
+The custom staff panel covers catalogue and photo management, batches, stock advice, fulfilment, customer support, prediction inspection and review moderation.
+
+Stock adjustments record reasons, quantities, staff and timestamps. Moderation changes visibility without editing the customer’s wording or rating. Protected actions enforce active-staff access and CSRF-protected POST requests.
+
+## Personalised restocking with machine learning
+
+FruitBasket uses a saved **histogram-based gradient boosting regression pipeline** (`HistGradientBoostingRegressor`) to estimate days until the next personal purchase of a product.
+
+Predictions use four inputs: household size, product category, purchased quantity and the previous purchase interval. Linked group and subscription orders are excluded to keep estimates focused on personal on-demand purchasing.
+
+The estimate supports Restock Shelf selection and subscription interval suggestions. Availability and subscription eligibility are checked separately. Insufficient history or failed inference uses clearly labelled training-median initial estimates where possible; otherwise, the result is unavailable.
+
+Staff can capture the inputs, date anchor, result, fallback reason and declared model version. Saved captures preserve the calculation rather than recomputing historical entries.
+
+On the recorded **chronological synthetic test partition of 5,524 examples**:
 
 | Approach | Mean absolute error |
-| --- | --- |
+|---|---:|
 | Previous purchase interval baseline | 5.375 days |
 | Training-only category median baseline | 4.012 days |
-| Adopted gradient boosting model | 3.776 days |
+| **Gradient boosting model** | **3.776 days** |
 
-The model improves estimated purchase timing over both baselines. These results measure synthetic repeat-purchase behaviour; they do not establish real-world accuracy or predict physical depletion or food expiry.
+Mean absolute error measures the average absolute prediction error in days. The model improves on both baselines in this evaluation. These synthetic results do not establish real-world performance or predict physical depletion or food expiry.
 
 ![Personalised Restock Shelf](docs/screenshots/readme/restock.png)
-*Personalised Restock Shelf surfacing due items with explicit provenance labels (`MODEL` estimate vs. `INITIAL` fallback).*
+
+*The Restock Shelf presents suggested products with clearly labelled ML or initial estimates.*
 
 ## Run locally
 
-The saved model metadata records Python 3.13.5. From the repository root:
+The saved model metadata records **Python 3.13.5**.
+
+Back up an existing database before applying migrations. From the repository root:
 
 ```bash
 cd fruitbasket
@@ -103,12 +128,23 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-Open **http://127.0.0.1:8000/**. Custom staff access is available at **/adminpanel/login** and requires an active staff account.
+Open **http://127.0.0.1:8000/**. The custom staff login is at **/adminpanel/login** and requires an active staff account.
 
-Back up an existing database before applying migrations. See the [setup notes](fruitbasket/readme.txt) for optional integrations and management commands.
+### Optional demo data
+
+On a disposable local/demo database, run these commands from the folder containing `manage.py`:
+
+```bash
+python manage.py seed_catalog
+python manage.py seed_demo
+```
+
+Seed commands may modify existing demo records or credentials. Use a separate database copy when preserving existing data.
+
+See the [setup notes](fruitbasket/readme.txt) for optional integrations and management commands.
 
 ## Project context
 
-Built as an NUS IS2108 pair project by **Muhammad Husaini** and **Wu Shirui**, combining customer-facing storefront workflows with custom staff operations and an integrated prediction pipeline.
+Built by **Muhammad Husaini** and **Wu Shirui** as an **NUS IS2108 pair project**, combining customer-facing workflows, custom staff operations and an integrated prediction pipeline.
 
 Payments and delivery updates are simulated. ML training and evaluation use synthetic data. Concurrency checks primarily target SQLite; the project does not claim production-scale validation.
