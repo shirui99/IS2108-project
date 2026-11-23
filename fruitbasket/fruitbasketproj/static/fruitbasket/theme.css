@@ -1847,6 +1847,20 @@ img {
     min-height:40px
 }
 
+.fb-staff .fb-content .fb-due-subscriptions table button[type=submit] {
+    min-width:104px;
+    min-height:44px;
+    padding:10px 16px;
+    font-size:14px;
+    white-space:nowrap
+}
+
+.fb-staff .fb-content .fb-process-due-form button[type=submit] {
+    min-height:44px;
+    padding:11px 20px;
+    white-space:nowrap
+}
+
 .fb-staff-editor {
     max-width:900px
 }
