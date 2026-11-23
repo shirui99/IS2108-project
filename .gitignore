@@ -2,7 +2,14 @@ venv/
 __pycache__/
 *.pyc
 /package.json
-/docs/
+/docs/*
+!/docs/screenshots/
+/docs/screenshots/*
+!/docs/screenshots/readme/
+/docs/screenshots/readme/*
+!/docs/screenshots/readme/homepage.png
+!/docs/screenshots/readme/catalogue.png
+!/docs/screenshots/readme/restock.png
 
 # Playwright
 /package-lock.json
